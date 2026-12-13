@@ -32,7 +32,7 @@ h1{margin:0;font-size:20px}.big2{font-size:26px;margin:0}
 // Edite aqui o conteúdo das fichas. Cada treino tem mobilidade (mob) e exercícios (ex).
 // v (no treino) = vídeo geral do treino. s = séries, r = repetições (texto), rest = descanso em segundos, v = link do vídeo (opcional).
 window.FICHAS={nome:'AMAB · Ficha original',treinos:{
-A:{v:'https://www.youtube.com/watch?v=8Ngyqb5YkwA',mob:[
+A:{v:'',mob:[
 {n:'Liberação de quadríceps com rolo',d:''},
 {n:'Mobilidade de quadril – circundação em pé (step)',d:'15/15'},
 {n:'Avião com flexão de quadril',d:'10/10'},
@@ -44,7 +44,7 @@ ex:[
 {n:'Afundo explosivo (potência)',s:3,r:'10',rest:60,v:''},
 {n:'Agachamento terra (barra)',s:3,r:'8 a 12',rest:90,v:''},
 {n:'Sumô',s:3,r:'8 a 12',rest:90,v:''}]},
-B:{v:'https://www.youtube.com/watch?v=lUHObQGeZig',mob:[
+B:{v:'',mob:[
 {n:'Alongamento cobra/criança dinâmico',d:'10'},
 {n:'Melhor alongamento do mundo',d:'20'},
 {n:'Em decúbito ventral – scorpion (rolamento lateral c/ braços estendidos)',d:'10/10'},
@@ -57,7 +57,7 @@ ex:[
 {n:'Peck deck',s:3,r:'10',rest:60,o:'Pico de contração 2 s',v:''},
 {n:'Tríceps testa + peito (barra)',s:3,r:'10',rest:90,v:''},
 {n:'Prancha alta/baixa + tríceps pulley (barra)',s:3,r:'10 + FL',rest:120,v:''}]},
-C:{v:'https://www.youtube.com/watch?v=0Z8g_KjMhoQ',mob:[
+C:{v:'',mob:[
 {n:'Alongamento cobra/criança dinâmico',d:'10'},
 {n:'Alongamento gato/vaca dinâmico',d:'10'},
 {n:'Hipertensão lombar c/ puxada aberta (elástico)',d:'15'},
@@ -70,7 +70,7 @@ ex:[
 {n:'Remada serrote',s:3,r:'8 a 12',rest:90,v:''},
 {n:'Rosca direta alternada (banco 45°) + rosca martelo',s:3,r:'8 + 8',rest:120,v:''},
 {n:'Rosca Scott (máquina)',s:3,r:'8 a 12',rest:90,v:''}]},
-D:{v:'https://www.youtube.com/watch?v=GzhrEZgpn78',mob:[
+D:{v:'',mob:[
 {n:'Mobilidade de ombros c/ elástico',d:'15'},
 {n:'Em decúbito lateral – circundação de ombros',d:'10/10'},
 {n:'Rotação interna de ombro em pé unilateral com elástico ou polia',d:'15/15'},
@@ -101,8 +101,8 @@ const keys=()=>Object.keys(FICHAS.treinos).filter(k=>FICHAS.treinos[k].mob.lengt
 const nextKey=()=>keys()[S.sessions.length%(keys().length||1)];
 function steps(t){const f=FICHAS.treinos[t],a=[];if(!f)return a;f.mob.forEach(m=>a.push({k:'m',n:m.n,d:m.d||'',v:m.v||''}));f.ex.forEach((x,xi)=>{for(let s=1;s<=x.s;s++)a.push({k:'s',n:x.n,s,of:x.s,r:(String(x.r).split('/').length===x.s?String(x.r).split('/')[s-1]:String(x.r)),o:x.o||'',rest:x.rest||60,v:x.v||'',id:t+xi})});return a}
 const started=()=>S.draft&&S.draft.s;
-const tv=t=>{const u=((FICHAS.treinos[t]||{}).v)||'';return u?`<a class="gh mt" href="${esc(u)}" target="_blank" rel="noopener">▶ Ver vídeo do treino</a>`:''};
-const videoExercise=s=>{const direct=typeof s.v==='string'&&/^https:\/\/(www\.)?(youtube\.com|youtu\.be)\//i.test(s.v);const u=direct?s.v:'https://www.youtube.com/results?search_query='+encodeURIComponent(s.n+' exercício execução correta');return `<a class="gh mt yt" href="${esc(u)}" target="_blank" rel="noopener noreferrer"><svg width="23" height="18" viewBox="0 0 24 18" aria-hidden="true"><rect width="24" height="18" rx="5" fill="currentColor"/><path d="M10 5l7 4-7 4z" fill="white"/></svg>Ver execução no YouTube</a><div class="yt-note">${direct?'Vídeo do exercício':'Busca de vídeos do exercício · confira a técnica prescrita'} · requer internet</div>`};
+const tv=t=>{const f=FICHAS.treinos[t];if(!f)return '';const u='https://www.youtube.com/results?search_query='+encodeURIComponent('execução exercícios '+f.ex.map(x=>x.n).slice(0,3).join(' '));return `<a class="gh mt" href="${esc(u)}" target="_blank" rel="noopener noreferrer">▶ Buscar vídeos do treino no YouTube</a>`};
+const videoExercise=s=>{const u='https://www.youtube.com/results?search_query='+encodeURIComponent(s.n+' exercício execução correta');return `<a class="gh mt yt" href="${esc(u)}" target="_blank" rel="noopener noreferrer"><svg width="23" height="18" viewBox="0 0 24 18" aria-hidden="true"><rect width="24" height="18" rx="5" fill="currentColor"/><path d="M10 5l7 4-7 4z" fill="white"/></svg>Ver execução no YouTube</a><div class="yt-note">Busca de vídeos do exercício · confira a técnica prescrita · requer internet</div>`};
 function hoje(){const c=cyc(),t=nextKey(),n=steps(t).length,m=S.cfg.meta,done=S.sessions.filter(x=>dn(x.date)>=c.st&&dn(x.date)<c.st+c.E).length;
 const cells=Array.from({length:c.tot},(_,i)=>`<div class="d${c.e?'':' f'}${i+1===c.day?' t':''}">${i+1}</div>`).join('');
 return `<div class="row sp"><h1>Prumo</h1><span class="chip">Offline</span></div>
