@@ -106,7 +106,7 @@ const tv=t=>{const f=FICHAS.treinos[t];if(!f)return '';const u='https://www.yout
 const videoExercise=s=>{const u='https://www.youtube.com/results?search_query='+encodeURIComponent(s.n+' exercício execução correta');return `<a class="gh mt yt" href="${esc(u)}" target="_blank" rel="noopener noreferrer"><svg width="23" height="18" viewBox="0 0 24 18" aria-hidden="true"><rect width="24" height="18" rx="5" fill="currentColor"/><path d="M10 5l7 4-7 4z" fill="white"/></svg>Ver execução no YouTube</a><div class="yt-note">Busca de vídeos do exercício · confira a técnica prescrita · requer internet</div>`};
 function hoje(){const c=cyc(),t=nextKey(),n=steps(t).length,m=S.cfg.meta,done=S.sessions.filter(x=>dn(x.date)>=c.st&&dn(x.date)<c.st+c.E).length;
 const cells=Array.from({length:c.tot},(_,i)=>`<div class="d${c.e?'':' f'}${i+1===c.day?' t':''}">${i+1}</div>`).join('');
-return `<div class="row sp"><h1>Prumo</h1><span class="chip">Offline</span></div>
+return `<div class="row sp"><h1>Prumo</h1><span class="chip" data-offline-status role="status"></span></div>
 <div class="card"><div class="row sp"><b class="big">Dia ${c.day} de ${c.tot}</b><span class="lb">${c.e?'Embarque':'Folga'} · ${esc(S.cfg.turno).toLowerCase()}</span></div><div class="strip">${cells}</div><div class="lb">${c.e?'Desembarque em '+fd(c.out)+' · ':''}próximo embarque em ${fd(c.next)}${c.e?'':' · tracejado = folga'}</div></div>
 <div class="card hero"><div class="mt sm">Treino de hoje</div><div class="t2">Treino ${t||'-'} · ${esc(FICHAS.nome)}</div><div class="lb2">${n?n+' etapas':'Ficha vazia: preencha o fichas.js'}</div>${tv(t)}<button class="btn" data-a="train">${started()?'Continuar treino':'Começar treino'}</button><div class="lb c">${started()?'Treino em andamento.':'Antes: check-in de 10 segundos.'}</div></div>
 <div class="card"><div class="row sp"><b>Meta do embarque</b><b class="mt">${done} de ${m} treinos</b></div><div class="bar"><i style="width:${Math.min(100,done/m*100)}%"></i></div><div class="lb">${m} treinos em ${c.E} dias. Comece hoje e fique no ritmo.</div></div>
@@ -134,11 +134,11 @@ ${Object.keys(best).length?`<div class="card"><b>Maiores cargas</b>${Object.entr
 const sel=(id,o,v)=>`<select class="in" id="${id}">${o.map(x=>`<option${x===v?' selected':''}>${x}</option>`).join('')}</select>`;
 const mais=()=>`<h1>Mais</h1><div class="card col"><b>Sua escala</b><label class="lb">Início do embarque<input class="in" type="date" id="cs" value="${S.cfg.start}"></label><label class="lb">Escala${sel('ce',['14x14','14x21'],S.cfg.esc)}</label><label class="lb">Turno${sel('ct',['Diurno','Noturno'],S.cfg.turno)}</label></div>
 <div class="card col"><b>Backup</b><div class="lb">Seus dados ficam só neste aparelho. Exporte uma vez por semana.</div><button class="gh" data-a="exp">Exportar backup</button><button class="gh" data-a="imp">Importar backup</button><input type="file" id="fi" accept="application/json" hidden></div>
-<div class="card"><b>Instalar no celular</b><div class="lb">No Safari: Compartilhar, depois Adicionar à Tela de Início. Abra uma vez com internet para funcionar offline.</div></div>
+<div class="card"><b>Instalar no celular</b><div class="lb">No Safari: Compartilhar → Adicionar à Tela de Início. Abra o Prumo pelo ícone com internet e aguarde “Pronto para uso offline”. Depois, o treino pode ser reaberto sem sinal. Os vídeos do YouTube precisam de internet.</div><div class="lb mt" data-offline-status role="status"></div></div>
 <div class="card"><b>Aviso</b><div class="lb">Os indicadores são subjetivos e não substituem orientação médica ou prescrição profissional.</div></div>`;
 const IC={hoje:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',train:'<path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/>',ev:'<path d="M4 19V5M4 19h16M8 15l4-4 3 3 5-6"/>',mais:'<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>'};
 const nav=()=>[['hoje','Hoje','nav'],['train','Treinar','train'],['ev','Evolução','nav'],['mais','Mais','nav']].map(([k,t,a])=>`<button class="${(V===k||(k==='train'&&['ci','tr','fim'].includes(V)))?'on':''}" data-a="${a}" data-v="${k}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]}</svg>${t}</button>`).join('');
-function render(){const y=scrollY,M={hoje,ci,tr,fim:fimV,ev,mais};$('#app').innerHTML=M[V]();$('#nav').hidden=false;$('#nav').innerHTML=nav();$('#app').classList.toggle('training',V==='tr');if(V!=='tr')$('#dock').hidden=true;scrollTo(0,V===lastV?y:0);lastV=V}
+function render(){const y=scrollY,M={hoje,ci,tr,fim:fimV,ev,mais};$('#app').innerHTML=M[V]();$('#nav').hidden=false;$('#nav').innerHTML=nav();$('#app').classList.toggle('training',V==='tr');if(V!=='tr')$('#dock').hidden=true;scrollTo(0,V===lastV?y:0);lastV=V;paintOfflineStatus()}
 function act(a,d){
 if(a==='nav')V=d.v;
 else if(a==='train'){if(!S.draft){const t=nextKey();if(!t||!steps(t).length)return alert('Ficha vazia. Preencha o arquivo fichas.js.');S.draft={t,start:Date.now(),i:0,done:[],ci:{},s:0}}V=S.draft.s?'tr':'ci'}
@@ -162,5 +162,44 @@ if(V==='tr'&&S.draft){const e=$('#el');if(e)e.textContent=hms(Date.now()-S.draft
 if(V==='tr'&&left>0){if(dk.hidden){dk.hidden=false;dk.innerHTML='<div class="f1"><div class="lb">Descanso</div><b class="mt tm" style="font-size:32px" id="rl"></b></div><button class="gh" data-a="rest+">+15 s</button><button class="gh" data-a="rest0">Pular</button>'}$('#rl').textContent=mmss(left)}
 else{dk.hidden=true;if(rest&&left<=0){rest=0;navigator.vibrate&&navigator.vibrate([200,100,200])}}},250);
 
+let offlineStatus = 'Preparando acesso offline…';
+function paintOfflineStatus() {
+  document.querySelectorAll('[data-offline-status]').forEach(el => {
+    el.textContent = offlineStatus;
+  });
+}
+function setOfflineStatus(value) {
+  offlineStatus = value;
+  paintOfflineStatus();
+}
 render();
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  const serviceWorkers = navigator.serviceWorker;
+  const prumoWorker = new URL('./sw.js', location.href);
+  const showOfflineReadiness = () => {
+    if (serviceWorkers.controller?.scriptURL === prumoWorker.href) {
+      setOfflineStatus('Pronto para uso offline');
+    }
+  };
+  serviceWorkers.addEventListener('controllerchange', showOfflineReadiness);
+  showOfflineReadiness();
+  serviceWorkers.register(prumoWorker, { updateViaCache: 'none' }).then(reg => {
+    const observeInstall = () => {
+      const worker = reg.installing;
+      if (worker) worker.addEventListener('statechange', () => {
+        if (worker.state === 'redundant' && !reg.active) {
+          setOfflineStatus('Offline não preparado. Reabra com internet.');
+        }
+      });
+    };
+    reg.addEventListener('updatefound', observeInstall);
+    observeInstall();
+  }).catch(() => {
+    if (serviceWorkers.controller?.scriptURL !== prumoWorker.href) {
+      setOfflineStatus('Offline não preparado. Reabra com internet.');
+    }
+  });
+} else {
+  setOfflineStatus('Modo offline indisponível neste navegador');
+}
 </script></body></html>
