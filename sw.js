@@ -3,7 +3,7 @@
 const scope = new URL(self.registration.scope);
 const index = new URL('index.html', scope);
 const cachePrefix = 'prumo-shell:' + scope.pathname + ':';
-const cacheName = cachePrefix + 'v6';
+const cacheName = cachePrefix + 'v7';
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
