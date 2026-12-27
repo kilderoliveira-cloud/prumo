@@ -160,11 +160,73 @@ const durationNeedsReview=s=>s.durationStatus==='unknown'||s.durationStatus==='r
 const trustedDuration=s=>durationNeedsReview(s)?null:s.dur;
 const durationLabel=s=>trustedDuration(s)==null?(s.durationStatus==='unknown'?'Não informado':Number.isFinite(s.dur)&&s.dur>0?s.dur+' min · revisar':'Revisar tempo'):s.dur+' min';
 let histFilter='real',histLimit=30,histEdit=-1,histBack='ev';
-function rebuildPlanLoads(plan){const prefix=String(plan);const ids=new Set(steps(plan).filter(x=>x.k==='s').map(x=>x.id));S.sessions.filter(s=>s.t===plan).forEach(s=>(s.detail||[]).forEach(x=>{if(x.id)ids.add(x.id)}));
-// IDs antigos podem não ter detalhe por série. Não adivinhar cargas de registros antigos.
-for(const id of ids){delete S.last[id];delete S.lastSets[id];}
-for(const s of validSessions().filter(x=>x.t===plan))for(const x of s.detail||[]){if(!x.id||!Number.isFinite(x.kg)||!Number.isFinite(x.reps))continue;S.last[x.id]={kg:x.kg,reps:x.reps};if(x.series){const z=S.lastSets[x.id]||(S.lastSets[x.id]={});z[x.series]={kg:x.kg,reps:x.reps};}}
-if(S.draft?.t===plan){S.draft.previous=JSON.parse(JSON.stringify(S.lastSets));S.draft.previousLast=JSON.parse(JSON.stringify(S.last));}}
+// Revisa apenas cargas atribuíveis às séries da sessão alterada.
+// Sessões legadas sem séries detalhadas não identificam quais cargas devem mudar.
+function loadSlots(details){
+ const slots=new Map();
+ for(const x of details||[]){
+  if(!x?.id||!Number.isFinite(x.kg)||!Number.isFinite(x.reps))continue;
+  const id=String(x.id),value={kg:x.kg,reps:x.reps};
+  for(const series of x.series?['',String(x.series)]:['']){
+   slots.set(JSON.stringify([id,series]),{id,series,value});
+  }
+ }
+ return slots;
+}
+function historyLoadSlots(plan,includeExcluded=false){
+ const slots=new Map();
+ for(const s of S.sessions)if(s.t===plan&&(includeExcluded||(!s.test&&!s.archived))){
+  for(const [key,slot] of loadSlots(s.detail))slots.set(key,slot);
+ }
+ return slots;
+}
+function slotLoad(last,sets,slot){return slot.series?sets?.[slot.id]?.[slot.series]:last?.[slot.id]}
+function sameLoad(a,b){return !!a&&!!b&&a.kg===b.kg&&a.reps===b.reps}
+function usableLoad(a){return !!a&&Number.isFinite(a.kg)&&Number.isFinite(a.reps)}
+function writeSlot(last,sets,slot,value){
+ if(slot.series){
+  if(value){const group=sets[slot.id]||(sets[slot.id]={});group[slot.series]={...value}}
+  else if(sets[slot.id]){delete sets[slot.id][slot.series];if(!Object.keys(sets[slot.id]).length)delete sets[slot.id]}
+ }else if(value)last[slot.id]={...value};else delete last[slot.id];
+}
+// Preserva a carga anterior sem detalhe antes do primeiro registro detalhado,
+// para que futuros testes possam ser revertidos sem perder esse valor.
+function rememberLegacyLoads(plan,details){
+ const known=historyLoadSlots(plan,true);
+ for(const [key,slot] of loadSlots(details)){
+  if(known.has(key))continue;
+  const current=slotLoad(S.last,S.lastSets,slot);
+  if(!usableLoad(current))continue;
+  S.loadLegacy=S.loadLegacy||{last:{},lastSets:{}};
+  S.loadLegacy.last=S.loadLegacy.last||{};S.loadLegacy.lastSets=S.loadLegacy.lastSets||{};
+  if(!slotLoad(S.loadLegacy.last,S.loadLegacy.lastSets,slot))
+   writeSlot(S.loadLegacy.last,S.loadLegacy.lastSets,slot,current);
+ }
+}
+function reviseHistoryLoads(session,key){
+ const included=!session.test&&!session.archived,affected=loadSlots(session.detail);
+ const before=affected.size?historyLoadSlots(session.t):null;
+ session[key]=!session[key];
+ if(!affected.size||included===(!session.test&&!session.archived))return;
+ const after=historyLoadSlots(session.t);
+ for(const [slotKey,slot] of affected){
+  const current=slotLoad(S.last,S.lastSets,slot);
+  const old=before.get(slotKey)?.value, next=after.get(slotKey)?.value;
+  const fallback=slotLoad(S.loadLegacy?.last,S.loadLegacy?.lastSets,slot);
+  // Não sobrescrever valores legados de origem incerta com base em máximas
+  // ou em detalhes de outra série. Só trocar valores rastreáveis.
+  if(current&&!sameLoad(current,old)&&!sameLoad(current,fallback))continue;
+  if(old&&next&&sameLoad(old,next)&&current)continue;
+  const chosen=next||(usableLoad(fallback)?fallback:null);
+  if(!current&&!chosen)continue;
+  if(sameLoad(current,chosen))continue;
+  writeSlot(S.last,S.lastSets,slot,chosen);
+  if(S.draft?.t===session.t){
+   S.draft.previous=S.draft.previous||{};S.draft.previousLast=S.draft.previousLast||{};
+   writeSlot(S.draft.previousLast,S.draft.previous,slot,chosen);
+  }
+ }
+}
 function histRow(s,i){const excluded=s.test||s.archived;return `<article class="card hist-card"><div class="row sp"><div class="f1"><b class="t3">${esc(s.title||tname(s.t))}</b><div class="lb">${esc(s.date?.split('-').reverse().join('/')||'Data não informada')} · ${s.e?'Embarque':'Folga'}${s.adaptive?' · Adaptativo'+(s.adaptive.recovery?' · recuperação':''):''}${s.partial?' · Parcial':''}</div></div>${s.archived?'<span class="hist-tag">Arquivado</span>':s.test?'<span class="hist-tag">Teste</span>':durationNeedsReview(s)?'<span class="hist-tag warn">Revisar</span>':''}</div><div class="mini-stats"><div><b class="${durationNeedsReview(s)?'hist-warn':''}">${esc(durationLabel(s))}</b><span class="lb">Tempo</span></div><div><b>${Number(s.vol||0).toLocaleString('pt-BR')}</b><span class="lb">Volume (kg)</span></div><div><b>${Number(s.sets||0)}</b><span class="lb">Séries</span></div></div>${s.detail?.length?`<details><summary class="lb">Séries registradas</summary>${s.detail.map(x=>`<div class="row sp lb" style="padding:5px 0"><span>${esc(x.n)} · S${x.series||'–'}</span><b class="mt">${x.kg} kg × ${x.reps}</b></div>`).join('')}</details>`:''}<div class="hist-actions"><button class="gh smallbtn" data-a="histedit" data-i="${i}">Editar tempo</button><button class="gh smallbtn" data-a="histtest" data-i="${i}">${s.test?'Marcar real':'Marcar teste'}</button><button class="gh smallbtn" data-a="histarchive" data-i="${i}">${s.archived?'Restaurar':'Arquivar'}</button></div>${excluded?'<span class="lb">Não entra na evolução, metas ou resumo IA.</span>':''}</article>`;}
 function histForm(){const s=S.sessions[histEdit];if(!s)return ev();return `<button class="back" data-a="histcancel">‹ Voltar</button><h1>Corrigir duração</h1><div class="card col"><b class="t3">${esc(s.title||tname(s.t))}</b><div class="lb">Tempo registrado: ${esc(durationLabel(s))}</div><label class="lb">Duração real (minutos)<input class="in" type="number" inputmode="numeric" min="1" max="1440" id="histminutes" value="${s.durationStatus==='unknown'?'':esc(s.dur??'')}" placeholder="Ex.: 55"></label><div class="lb">Se não souber o tempo real, registre como não informado. As séries, cargas e data permanecem intactas.</div><button class="btn" data-a="histduration">Salvar duração</button><button class="gh w" data-a="histunknown">Não sei a duração</button></div>`;}
 // A pausa automática respeita o descanso programado. A duração congelada é revisável.
@@ -266,7 +328,7 @@ return `<div class="top"><div class="row sp"><div><b class="big">${esc(tname(d.t
 function finish(partial=false){const d=S.draft,c=cyc(),prev={},ex={};validSessions().forEach(s=>Object.entries(s.ex||{}).forEach(([n,k])=>prev[n]=Math.max(prev[n]||0,k)));d.done.forEach(x=>ex[x.n]=Math.max(ex[x.n]||0,x.kg));
 const rec=Object.entries(ex).filter(([n,k])=>k>0&&k>(prev[n]||0)).map(([n,k])=>n+': '+k+' kg');
 const ses={date:today(),t:d.t,title:tname(d.t),e:d.adaptive?d.adaptive.phase==='emb':c.e,dur:Math.max(1,Math.round(elapsed(d)/60000)),...(d.timerReview?{durationStatus:'review'}:{}),partial:partial||!!(d.adaptive&&d.skippedSteps?.length),...(d.adaptive?{adaptive:d.adaptive}:{}),detail:d.done.map(x=>({...x})),mobility:d.mobDone||0,vol:Math.round(d.done.reduce((a,x)=>a+x.kg*x.reps,0)),sets:d.done.length,ci:d.ci,ex};
-if(d.done.length||d.mobDone){for(const x of d.done){S.last[x.id]={kg:x.kg,reps:x.reps};const group=S.lastSets[x.id]||(S.lastSets[x.id]={});if(x.series)group[x.series]={kg:x.kg,reps:x.reps};}S.sessions.push(ses);fim={ses,rec};S.draft=null;save();V='fim'}else{S.draft=null;save();V='plans'}}
+if(d.done.length||d.mobDone){rememberLegacyLoads(d.t,d.done);for(const x of d.done){S.last[x.id]={kg:x.kg,reps:x.reps};const group=S.lastSets[x.id]||(S.lastSets[x.id]={});if(x.series)group[x.series]={kg:x.kg,reps:x.reps};}S.sessions.push(ses);fim={ses,rec};S.draft=null;save();V='fim'}else{S.draft=null;save();V='plans'}}
 function fimV(){const{ses,rec}=fim,c=cyc(),n=validSessions().filter(x=>dn(x.date)>=c.st&&dn(x.date)<c.st+c.E&&!x.adaptive?.recovery).length,m=S.cfg.meta,R=(a,b)=>`<div class="row sp" style="padding:6px 0;border-top:1px solid #2a3a47"><span class="lb">${a}</span><b class="mt big">${b}</b></div>`;
 return `<div class="ctr"><div class="ok">✓</div><h1 class="big2">${esc(ses.title||tname(ses.t))} ${ses.partial?'salvo parcialmente':'concluído'}</h1><div class="lb">${c.e?'Dia '+c.day+' do embarque':'Folga, dia '+c.day}</div></div>
 <div class="card" style="padding:6px 16px">${R('Tempo',esc(durationLabel(ses)))}${R('Volume',ses.vol.toLocaleString('pt-BR')+' kg')}${R('Séries',ses.sets)+R('Mobilidade',ses.mobility||0)}</div>
@@ -540,7 +602,7 @@ else if(a==='histmore'){histLimit+=30}
 else if(a==='histedit'){histEdit=Number(d.i);if(!S.sessions[histEdit])return;histBack=V==='fim'?'fim':'ev';V='histForm'}
 else if(a==='histcancel'){V=histBack}
 else if(a==='histduration'||a==='histunknown'){const s=S.sessions[histEdit];if(!s)return;const raw=$('#histminutes').value.trim(),n=Number(raw);if(a==='histduration'&&(!raw||!Number.isInteger(n)||n<1||n>1440))return alert('Informe a duração real entre 1 e 1440 minutos.');if(a==='histduration'){s.dur=n;s.durationStatus='confirmed'}else{s.durationStatus='unknown'}V=histBack;}
-else if(a==='histtest'||a==='histarchive'){const s=S.sessions[Number(d.i)];if(!s)return;const key=a==='histtest'?'test':'archived';if(!s[key]&&!confirm(a==='histtest'?'Marcar este registro como teste? Ele ficará fora das análises e poderá ser restaurado.':'Arquivar este treino? Ele ficará fora das análises e poderá ser recuperado.'))return;s[key]=!s[key];rebuildPlanLoads(s.t);if(V==='fim'){histFilter=s.archived?'archived':s.test?'test':'real';V='ev';}}
+else if(a==='histtest'||a==='histarchive'){const s=S.sessions[Number(d.i)];if(!s)return;const key=a==='histtest'?'test':'archived';if(!s[key]&&!confirm(a==='histtest'?'Marcar este registro como teste? Ele ficará fora das análises e poderá ser restaurado.':'Arquivar este treino? Ele ficará fora das análises e poderá ser recuperado.'))return;reviseHistoryLoads(s,key);if(V==='fim'){histFilter=s.archived?'archived':s.test?'test':'real';V='ev';}}
 else if(a==='discardtrain'){if(!confirm('Descartar apenas esta sessão em andamento? As séries ainda não salvas serão descartadas. O histórico anterior será mantido.'))return;S.draft=null;V='plans'}
 else if(a==='adaptive'){if(S.draft)return alert('Retome ou finalize a sessão em andamento primeiro.');V='adaptive'}
 else if(a==='adtime'){adDay().minutes=Number(d.v)}
