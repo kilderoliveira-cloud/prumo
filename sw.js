@@ -3,12 +3,13 @@
 const scope = new URL(self.registration.scope);
 const index = new URL('index.html', scope);
 const cachePrefix = 'prumo-shell:' + scope.pathname + ':';
-const cacheName = cachePrefix + 'v7';
+const cacheName = cachePrefix + 'v8';
+const assets = ['prumo-assets/prumo-logo.png','prumo-assets/prumo-symbol.png','prumo-assets/offshore-welcome.webp'].map(path=>new URL(path, scope));
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName);
-    await cache.add(new Request(index, { cache: 'reload' }));
+    await Promise.all([index,...assets].map(url=>cache.add(new Request(url, { cache: 'reload' }))));
     await self.skipWaiting();
   })());
 });
@@ -26,6 +27,10 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const request = event.request;
   const url = new URL(request.url);
+  if(request.method==='GET' && assets.some(asset=>asset.href===url.href)){
+    event.respondWith((async()=>{const cached=await caches.match(url,{cacheName});return cached||fetch(request)})());
+    return;
+  }
   if (request.method !== 'GET' || request.mode !== 'navigate' ||
       url.origin !== scope.origin ||
       (url.pathname !== scope.pathname && url.pathname !== index.pathname)) return;
