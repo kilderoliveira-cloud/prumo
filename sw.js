@@ -3,7 +3,7 @@
 const scope = new URL(self.registration.scope);
 const index = new URL('index.html', scope);
 const cachePrefix = 'prumo-shell:' + scope.pathname + ':';
-const cacheName = cachePrefix + 'v8';
+const cacheName = cachePrefix + 'v9';
 const assets = ['prumo-assets/prumo-logo.png','prumo-assets/prumo-symbol.png','prumo-assets/offshore-welcome.webp'].map(path=>new URL(path, scope));
 
 self.addEventListener('install', event => {
